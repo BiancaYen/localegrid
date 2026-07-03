@@ -1,0 +1,580 @@
+<title>LocaleGrid — i18n translation editor</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root {
+    --bg: #f7f7f8; --panel: #ffffff; --border: #e3e3e6; --text: #1a1a1f;
+    --muted: #6b6b76; --accent: #4f46e5; --accent-soft: #eef2ff;
+    --danger: #dc2626; --danger-soft: #fef2f2; --warn: #d97706; --warn-soft: #fffbeb;
+    --ok: #059669; --ok-soft: #ecfdf5; --edited: #2563eb; --edited-soft: #eff6ff;
+    --shadow: 0 1px 3px rgba(0,0,0,.07);
+  }
+  :root[data-theme="dark"] {
+    --bg: #111114; --panel: #1b1b20; --border: #2e2e35; --text: #ececf1;
+    --muted: #9a9aa5; --accent: #818cf8; --accent-soft: #1e1b3a;
+    --danger: #f87171; --danger-soft: #2d1618; --warn: #fbbf24; --warn-soft: #2b2213;
+    --ok: #34d399; --ok-soft: #0f2a20; --edited: #60a5fa; --edited-soft: #14212f;
+    --shadow: 0 1px 3px rgba(0,0,0,.4);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #111114; --panel: #1b1b20; --border: #2e2e35; --text: #ececf1;
+      --muted: #9a9aa5; --accent: #818cf8; --accent-soft: #1e1b3a;
+      --danger: #f87171; --danger-soft: #2d1618; --warn: #fbbf24; --warn-soft: #2b2213;
+      --ok: #34d399; --ok-soft: #0f2a20; --edited: #60a5fa; --edited-soft: #14212f;
+      --shadow: 0 1px 3px rgba(0,0,0,.4);
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    height: 100vh; display: flex; flex-direction: column;
+  }
+  header {
+    display: flex; align-items: center; gap: 12px; padding: 10px 16px;
+    background: var(--panel); border-bottom: 1px solid var(--border); flex-wrap: wrap;
+  }
+  .logo { font-weight: 700; font-size: 16px; letter-spacing: -.02em; }
+  .logo span { color: var(--accent); }
+  .tagline { color: var(--muted); font-size: 12px; margin-right: auto; }
+  button, select, input[type="search"] {
+    font: inherit; color: var(--text); background: var(--panel);
+    border: 1px solid var(--border); border-radius: 8px; padding: 6px 12px;
+  }
+  button { cursor: pointer; }
+  button:hover { border-color: var(--accent); }
+  button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  button.primary:hover { filter: brightness(1.08); }
+  button:disabled { opacity: .45; cursor: default; }
+  #statsbar { display: flex; gap: 8px; padding: 8px 16px; overflow-x: auto; background: var(--panel); border-bottom: 1px solid var(--border); }
+  .chip {
+    display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px;
+    border: 1px solid var(--border); border-radius: 999px; font-size: 12px; white-space: nowrap;
+  }
+  .chip .pct { font-weight: 600; }
+  .chip .dot { width: 8px; height: 8px; border-radius: 50%; }
+  #toolbar { display: flex; gap: 8px; align-items: center; padding: 8px 16px; flex-wrap: wrap; }
+  #toolbar input[type="search"] { flex: 1; min-width: 180px; }
+  #tablewrap { flex: 1; overflow: auto; padding: 0 16px 8px; }
+  table { border-collapse: separate; border-spacing: 0; width: 100%; }
+  th, td { border-bottom: 1px solid var(--border); padding: 0; vertical-align: top; text-align: left; }
+  th {
+    position: sticky; top: 0; background: var(--bg); z-index: 2; font-size: 12px;
+    text-transform: uppercase; letter-spacing: .04em; color: var(--muted); padding: 8px; min-width: 220px;
+  }
+  th.keycol, td.keycol { position: sticky; left: 0; background: var(--bg); z-index: 1; min-width: 200px; max-width: 320px; }
+  th.keycol { z-index: 3; }
+  td.keycol { font-family: ui-monospace, Menlo, monospace; font-size: 12px; padding: 8px; word-break: break-all; color: var(--muted); }
+  .cell { padding: 8px; min-height: 34px; cursor: text; white-space: pre-wrap; word-break: break-word; border-radius: 6px; margin: 2px; }
+  .cell:hover { outline: 1px solid var(--border); }
+  .cell.missing { background: var(--danger-soft); }
+  .cell.ph-issue { background: var(--warn-soft); }
+  .cell.edited { background: var(--edited-soft); }
+  .cell.nontext { color: var(--muted); font-style: italic; cursor: default; }
+  .cell textarea {
+    width: 100%; min-height: 60px; font: inherit; color: inherit; background: var(--panel);
+    border: 1px solid var(--accent); border-radius: 6px; padding: 6px; resize: vertical;
+  }
+  .cellmeta { display: flex; gap: 6px; padding: 0 8px 6px; }
+  .badge { font-size: 10px; padding: 1px 6px; border-radius: 4px; font-weight: 600; }
+  .badge.miss { background: var(--danger-soft); color: var(--danger); }
+  .badge.ph { background: var(--warn-soft); color: var(--warn); }
+  .copybase { font-size: 11px; padding: 2px 8px; border-radius: 6px; }
+  #pager { display: flex; gap: 8px; align-items: center; justify-content: center; padding: 8px; }
+  #empty {
+    flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 14px; color: var(--muted); text-align: center; padding: 24px;
+  }
+  #empty h2 { color: var(--text); margin: 0; letter-spacing: -.02em; }
+  #empty .drop {
+    border: 2px dashed var(--border); border-radius: 16px; padding: 40px 60px;
+    display: flex; flex-direction: column; align-items: center; gap: 14px;
+  }
+  #empty .actions { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+  body.dragover #empty .drop, body.dragover #tablewrap { outline: 2px dashed var(--accent); outline-offset: -6px; border-radius: 16px; }
+  footer {
+    display: flex; gap: 10px; align-items: center; padding: 8px 16px;
+    background: var(--panel); border-top: 1px solid var(--border); font-size: 12px; color: var(--muted);
+  }
+  footer .spacer { flex: 1; }
+  #toast {
+    position: fixed; bottom: 60px; left: 50%; transform: translateX(-50%);
+    background: var(--text); color: var(--bg); padding: 8px 16px; border-radius: 8px;
+    opacity: 0; transition: opacity .25s; pointer-events: none; box-shadow: var(--shadow); z-index: 10;
+  }
+  #toast.show { opacity: 1; }
+  .hidden { display: none !important; }
+</style>
+
+<header>
+  <div class="logo">Locale<span>Grid</span></div>
+  <div class="tagline">Edit translation JSON files side by side — everything stays on your machine</div>
+  <button id="btn-demo">Try demo</button>
+  <button id="btn-files">Open files…</button>
+  <button id="btn-folder" class="primary">Open folder…</button>
+  <button id="btn-theme" title="Toggle theme">◐</button>
+  <input type="file" id="fileinput" multiple accept=".json,application/json" class="hidden">
+</header>
+
+<div id="statsbar" class="hidden"></div>
+
+<div id="toolbar" class="hidden">
+  <input type="search" id="search" placeholder="Search keys and text…">
+  <select id="filter">
+    <option value="all">All keys</option>
+    <option value="missing">Missing translations</option>
+    <option value="ph">Placeholder issues</option>
+    <option value="edited">Edited</option>
+  </select>
+  <label>Base: <select id="base"></select></label>
+</div>
+
+<div id="empty">
+  <div class="drop">
+    <h2>Drop your translation files here</h2>
+    <p>Load a folder (or multiple files) of locale JSONs — <code>en.json</code>, <code>fr.json</code>, <code>ar.json</code>…<br>
+    Nested keys, RTL languages and <code>{placeholders}</code> are handled automatically.<br>
+    100% client-side: your files never leave this browser tab.</p>
+    <div class="actions">
+      <button class="primary" id="btn-folder2">Open folder…</button>
+      <button id="btn-files2">Open files…</button>
+      <button id="btn-demo2">Try the demo</button>
+    </div>
+  </div>
+</div>
+
+<div id="tablewrap" class="hidden">
+  <table id="grid"><thead></thead><tbody></tbody></table>
+  <div id="pager"></div>
+</div>
+
+<footer class="hidden" id="footer">
+  <span id="counts"></span>
+  <span class="spacer"></span>
+  <span id="dirty"></span>
+  <button id="btn-save" disabled>Save to folder</button>
+  <button id="btn-export" disabled>Download JSONs</button>
+</footer>
+
+<div id="toast"></div>
+
+<script>
+"use strict";
+
+// ---------- state ----------
+const RTL = new Set(["ar", "fa", "he", "ur", "ps", "yi", "dv", "ku", "sd"]);
+const PAGE_SIZE = 100;
+let locales = {};        // code -> { data: Map(pathKey -> value), handle, filename, dirty:Set }
+let localeOrder = [];
+let baseLocale = null;
+let dirHandle = null;
+let page = 0;
+let editedCells = new Set(); // "code pathKey"
+
+const $ = (id) => document.getElementById(id);
+const toastEl = $("toast");
+let toastTimer;
+function toast(msg) {
+  toastEl.textContent = msg;
+  toastEl.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toastEl.classList.remove("show"), 2600);
+}
+
+// ---------- flatten / unflatten (path arrays: dot-safe, array-safe) ----------
+function flatten(obj, path = [], out = new Map()) {
+  if (obj !== null && typeof obj === "object") {
+    const keys = Array.isArray(obj) ? obj.map((_, i) => i) : Object.keys(obj);
+    if (keys.length === 0) { out.set(JSON.stringify(path), Array.isArray(obj) ? [] : {}); return out; }
+    for (const k of keys) flatten(obj[k], path.concat(String(k)), out);
+    // remember array-ness so we can rebuild
+    if (Array.isArray(obj)) out.set(JSON.stringify(path) + " __arr", true);
+    return out;
+  }
+  out.set(JSON.stringify(path), obj);
+  return out;
+}
+function unflatten(map) {
+  const root = {};
+  const arrays = new Set();
+  for (const [k] of map) if (k.endsWith(" __arr")) arrays.add(k.slice(0, -6));
+  for (const [k, v] of map) {
+    if (k.endsWith(" __arr")) continue;
+    const path = JSON.parse(k);
+    if (path.length === 0) return v;
+    let node = root;
+    for (let i = 0; i < path.length - 1; i++) {
+      const seg = path[i];
+      if (!(seg in node)) node[seg] = {};
+      node = node[seg];
+    }
+    node[path[path.length - 1]] = v;
+  }
+  // convert marked objects to arrays
+  function fix(node, path) {
+    if (node === null || typeof node !== "object") return node;
+    for (const k of Object.keys(node)) node[k] = fix(node[k], path.concat(k));
+    if (arrays.has(JSON.stringify(path))) {
+      const arr = [];
+      for (const k of Object.keys(node)) arr[Number(k)] = node[k];
+      return arr;
+    }
+    return node;
+  }
+  return fix(root, []);
+}
+const displayKey = (pathKey) => JSON.parse(pathKey).join(".");
+
+// ---------- placeholders ----------
+function placeholders(str) {
+  if (typeof str !== "string") return [];
+  const out = [];
+  for (const m of str.matchAll(/\{[^{}]+\}|%[sd]|%\([^)]+\)s/g)) out.push(m[0]);
+  return out.sort();
+}
+function phMismatch(baseVal, val) {
+  if (typeof baseVal !== "string" || typeof val !== "string" || !val) return false;
+  return JSON.stringify(placeholders(baseVal)) !== JSON.stringify(placeholders(val));
+}
+
+// ---------- loading ----------
+function localeFromFilename(name) { return name.replace(/\.json$/i, ""); }
+
+async function addFile(name, text, handle) {
+  let json;
+  try { json = JSON.parse(text); }
+  catch (e) { toast(`Skipped ${name}: invalid JSON (${e.message})`); return; }
+  const code = localeFromFilename(name);
+  locales[code] = { data: flatten(json), handle: handle || null, filename: name };
+  if (!localeOrder.includes(code)) localeOrder.push(code);
+}
+
+async function openFolder() {
+  if (!window.showDirectoryPicker) { toast("Folder access needs Chrome or Edge — use “Open files…” instead"); return; }
+  let dh;
+  try { dh = await showDirectoryPicker(); } catch { return; }
+  const found = [];
+  for await (const entry of dh.values()) {
+    if (entry.kind === "file" && /\.json$/i.test(entry.name)) found.push(entry);
+  }
+  if (!found.length) { toast("No .json files in that folder"); return; }
+  resetState();
+  dirHandle = dh;
+  for (const entry of found) {
+    const f = await entry.getFile();
+    await addFile(entry.name, await f.text(), entry);
+  }
+  afterLoad();
+}
+
+async function openFiles(fileList) {
+  const files = [...fileList].filter(f => /\.json$/i.test(f.name));
+  if (!files.length) { toast("No .json files selected"); return; }
+  resetState();
+  for (const f of files) await addFile(f.name, await f.text(), null);
+  afterLoad();
+}
+
+function resetState() {
+  locales = {}; localeOrder = []; dirHandle = null; baseLocale = null;
+  page = 0; editedCells = new Set();
+}
+
+function afterLoad() {
+  if (!localeOrder.length) return;
+  localeOrder.sort((a, b) => a.localeCompare(b));
+  baseLocale = localeOrder.find(c => /^en([-_]|$)/i.test(c)) || localeOrder[0];
+  $("empty").classList.add("hidden");
+  for (const id of ["statsbar", "toolbar", "tablewrap", "footer"]) $(id).classList.remove("hidden");
+  $("btn-export").disabled = false;
+  $("btn-save").disabled = !dirHandle;
+  const baseSel = $("base");
+  baseSel.innerHTML = "";
+  for (const c of localeOrder) {
+    const o = document.createElement("option");
+    o.value = o.textContent = c;
+    baseSel.appendChild(o);
+  }
+  baseSel.value = baseLocale;
+  render();
+  toast(`Loaded ${localeOrder.length} locale${localeOrder.length > 1 ? "s" : ""}`);
+}
+
+// ---------- derived ----------
+function allKeys() {
+  const set = new Set();
+  for (const c of localeOrder) for (const [k] of locales[c].data) {
+    if (!k.endsWith(" __arr")) set.add(k);
+  }
+  return [...set].sort((a, b) => displayKey(a).localeCompare(displayKey(b)));
+}
+function cellIssue(code, key) {
+  const v = locales[code].data.get(key);
+  if (v === undefined || v === "") return "missing";
+  if (code !== baseLocale && phMismatch(locales[baseLocale]?.data.get(key), v)) return "ph";
+  return null;
+}
+
+// ---------- rendering ----------
+function visibleKeys() {
+  const q = $("search").value.trim().toLowerCase();
+  const mode = $("filter").value;
+  return allKeys().filter(key => {
+    if (mode === "missing" && !localeOrder.some(c => cellIssue(c, key) === "missing")) return false;
+    if (mode === "ph" && !localeOrder.some(c => cellIssue(c, key) === "ph")) return false;
+    if (mode === "edited" && !localeOrder.some(c => editedCells.has(c + " " + key))) return false;
+    if (q) {
+      const inKey = displayKey(key).toLowerCase().includes(q);
+      const inVal = localeOrder.some(c => {
+        const v = locales[c].data.get(key);
+        return typeof v === "string" && v.toLowerCase().includes(q);
+      });
+      if (!inKey && !inVal) return false;
+    }
+    return true;
+  });
+}
+
+function renderStats() {
+  const bar = $("statsbar");
+  bar.innerHTML = "";
+  const keys = allKeys();
+  for (const c of localeOrder) {
+    let missing = 0, ph = 0;
+    for (const k of keys) {
+      const iss = cellIssue(c, k);
+      if (iss === "missing") missing++; else if (iss === "ph") ph++;
+    }
+    const pct = keys.length ? Math.round(100 * (keys.length - missing) / keys.length) : 100;
+    const chip = document.createElement("span");
+    chip.className = "chip";
+    const dot = document.createElement("span");
+    dot.className = "dot";
+    dot.style.background = missing ? "var(--danger)" : ph ? "var(--warn)" : "var(--ok)";
+    const label = document.createElement("span");
+    label.textContent = c + (c === baseLocale ? " (base)" : "");
+    const pctEl = document.createElement("span");
+    pctEl.className = "pct";
+    pctEl.textContent = pct + "%";
+    chip.append(dot, label, pctEl);
+    if (ph) {
+      const w = document.createElement("span");
+      w.textContent = `⚠${ph}`;
+      w.style.color = "var(--warn)";
+      chip.append(w);
+    }
+    bar.appendChild(chip);
+  }
+}
+
+function makeCell(code, key) {
+  const td = document.createElement("td");
+  const v = locales[code].data.get(key);
+  const issue = cellIssue(code, key);
+  const div = document.createElement("div");
+  div.className = "cell";
+  if (typeof v !== "string" && v !== undefined) {
+    div.classList.add("nontext");
+    div.textContent = JSON.stringify(v);
+    div.title = "Non-text value — preserved on export";
+    td.appendChild(div);
+    return td;
+  }
+  if (issue === "missing") div.classList.add("missing");
+  if (issue === "ph") div.classList.add("ph-issue");
+  if (editedCells.has(code + " " + key)) div.classList.add("edited");
+  div.dir = "auto";
+  div.textContent = v ?? "";
+  div.addEventListener("click", () => startEdit(div, code, key));
+  td.appendChild(div);
+  const meta = document.createElement("div");
+  meta.className = "cellmeta";
+  if (issue === "missing") {
+    const b = document.createElement("span");
+    b.className = "badge miss"; b.textContent = "missing";
+    meta.appendChild(b);
+    const baseVal = locales[baseLocale]?.data.get(key);
+    if (code !== baseLocale && typeof baseVal === "string" && baseVal) {
+      const btn = document.createElement("button");
+      btn.className = "copybase"; btn.textContent = "copy base";
+      btn.addEventListener("click", (e) => { e.stopPropagation(); setValue(code, key, baseVal); render(); });
+      meta.appendChild(btn);
+    }
+  } else if (issue === "ph") {
+    const b = document.createElement("span");
+    b.className = "badge ph";
+    b.textContent = "placeholders ≠ base";
+    b.title = `base: ${placeholders(locales[baseLocale]?.data.get(key)).join(" ") || "(none)"}\nthis: ${placeholders(v).join(" ") || "(none)"}`;
+    meta.appendChild(b);
+  }
+  if (meta.children.length) td.appendChild(meta);
+  return td;
+}
+
+function startEdit(div, code, key) {
+  if (div.querySelector("textarea")) return;
+  const current = locales[code].data.get(key);
+  const ta = document.createElement("textarea");
+  ta.dir = "auto";
+  ta.value = typeof current === "string" ? current : "";
+  div.textContent = "";
+  div.appendChild(ta);
+  ta.focus();
+  ta.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") { ta.value = typeof current === "string" ? current : ""; ta.blur(); }
+    if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) ta.blur();
+  });
+  ta.addEventListener("blur", () => {
+    const nv = ta.value;
+    if (nv !== (typeof current === "string" ? current : "")) setValue(code, key, nv);
+    render();
+  });
+}
+
+function setValue(code, key, value) {
+  locales[code].data.set(key, value);
+  editedCells.add(code + " " + key);
+  updateDirty();
+}
+
+function updateDirty() {
+  const files = new Set([...editedCells].map(s => s.split(" ")[0]));
+  $("dirty").textContent = editedCells.size
+    ? `${editedCells.size} edit${editedCells.size > 1 ? "s" : ""} in ${files.size} file${files.size > 1 ? "s" : ""} — unsaved`
+    : "";
+}
+
+function render() {
+  renderStats();
+  const keys = visibleKeys();
+  const totalPages = Math.max(1, Math.ceil(keys.length / PAGE_SIZE));
+  if (page >= totalPages) page = totalPages - 1;
+  const slice = keys.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
+
+  const thead = $("grid").querySelector("thead");
+  thead.innerHTML = "";
+  const hr = document.createElement("tr");
+  const kh = document.createElement("th");
+  kh.className = "keycol"; kh.textContent = "Key";
+  hr.appendChild(kh);
+  for (const c of localeOrder) {
+    const th = document.createElement("th");
+    th.textContent = c + (RTL.has(c.split(/[-_]/)[0].toLowerCase()) ? " (RTL)" : "");
+    hr.appendChild(th);
+  }
+  thead.appendChild(hr);
+
+  const tbody = $("grid").querySelector("tbody");
+  tbody.innerHTML = "";
+  for (const key of slice) {
+    const tr = document.createElement("tr");
+    const kc = document.createElement("td");
+    kc.className = "keycol"; kc.textContent = displayKey(key); kc.title = displayKey(key);
+    tr.appendChild(kc);
+    for (const c of localeOrder) tr.appendChild(makeCell(c, key));
+    tbody.appendChild(tr);
+  }
+
+  const pager = $("pager");
+  pager.innerHTML = "";
+  if (totalPages > 1) {
+    const prev = document.createElement("button");
+    prev.textContent = "← Prev"; prev.disabled = page === 0;
+    prev.addEventListener("click", () => { page--; render(); $("tablewrap").scrollTop = 0; });
+    const info = document.createElement("span");
+    info.textContent = `Page ${page + 1} / ${totalPages}`;
+    const next = document.createElement("button");
+    next.textContent = "Next →"; next.disabled = page === totalPages - 1;
+    next.addEventListener("click", () => { page++; render(); $("tablewrap").scrollTop = 0; });
+    pager.append(prev, info, next);
+  }
+
+  const total = allKeys().length;
+  $("counts").textContent = `${keys.length === total ? total : keys.length + " of " + total} keys · ${localeOrder.length} locales`;
+  updateDirty();
+}
+
+// ---------- export ----------
+function serialize(code) {
+  return JSON.stringify(unflatten(locales[code].data), null, 2) + "\n";
+}
+async function saveToFolder() {
+  if (!dirHandle) return;
+  if (await dirHandle.queryPermission({ mode: "readwrite" }) !== "granted" &&
+      await dirHandle.requestPermission({ mode: "readwrite" }) !== "granted") {
+    toast("Write permission denied");
+    return;
+  }
+  const files = new Set([...editedCells].map(s => s.split(" ")[0]));
+  let n = 0;
+  for (const code of (files.size ? files : new Set(localeOrder))) {
+    const fh = locales[code].handle || await dirHandle.getFileHandle(locales[code].filename, { create: true });
+    const w = await fh.createWritable();
+    await w.write(serialize(code));
+    await w.close();
+    n++;
+  }
+  editedCells = new Set();
+  render();
+  toast(`Saved ${n} file${n > 1 ? "s" : ""} to folder`);
+}
+function downloadAll() {
+  let i = 0;
+  for (const code of localeOrder) {
+    setTimeout(() => {
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([serialize(code)], { type: "application/json" }));
+      a.download = locales[code].filename;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    }, i * 250);
+    i++;
+  }
+  toast(`Downloading ${localeOrder.length} files…`);
+}
+
+// ---------- demo ----------
+const DEMO = {
+  "en.json": { app: { title: "Sky Deals", greeting: "Welcome back, {name}!", cart: { empty: "Your cart is empty", items: "You have {count} items" }, footer: { terms: "Terms of service", privacy: "Privacy policy" } } },
+  "fr.json": { app: { title: "Sky Deals", greeting: "Bon retour, {name} !", cart: { empty: "Votre panier est vide", items: "Vous avez {count} articles" }, footer: { terms: "Conditions d'utilisation", privacy: "" } } },
+  "de.json": { app: { title: "Sky Deals", greeting: "Willkommen zurück!", cart: { empty: "Ihr Warenkorb ist leer", items: "Sie haben {count} Artikel" }, footer: { terms: "Nutzungsbedingungen", privacy: "Datenschutzerklärung" } } },
+  "ar.json": { app: { title: "سكاي ديلز", greeting: "مرحبًا بعودتك، {name}!", cart: { empty: "سلة التسوق فارغة", items: "لديك {عدد} عناصر" }, footer: { terms: "شروط الخدمة", privacy: "سياسة الخصوصية" } } },
+};
+function loadDemo() {
+  resetState();
+  for (const [name, json] of Object.entries(DEMO)) {
+    const code = localeFromFilename(name);
+    locales[code] = { data: flatten(json), handle: null, filename: name };
+    localeOrder.push(code);
+  }
+  afterLoad();
+  toast("Demo loaded — de is missing a {name}, ar has a broken placeholder, fr has an empty key");
+}
+
+// ---------- wiring ----------
+$("btn-folder").addEventListener("click", openFolder);
+$("btn-folder2").addEventListener("click", openFolder);
+$("btn-files").addEventListener("click", () => $("fileinput").click());
+$("btn-files2").addEventListener("click", () => $("fileinput").click());
+$("fileinput").addEventListener("change", (e) => openFiles(e.target.files));
+$("btn-demo").addEventListener("click", loadDemo);
+$("btn-demo2").addEventListener("click", loadDemo);
+$("search").addEventListener("input", () => { page = 0; render(); });
+$("filter").addEventListener("change", () => { page = 0; render(); });
+$("base").addEventListener("change", (e) => { baseLocale = e.target.value; render(); });
+$("btn-save").addEventListener("click", saveToFolder);
+$("btn-export").addEventListener("click", downloadAll);
+$("btn-theme").addEventListener("click", () => {
+  const cur = document.documentElement.dataset.theme ||
+    (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+  document.documentElement.dataset.theme = cur === "dark" ? "light" : "dark";
+});
+window.addEventListener("dragover", (e) => { e.preventDefault(); document.body.classList.add("dragover"); });
+window.addEventListener("dragleave", (e) => { if (!e.relatedTarget) document.body.classList.remove("dragover"); });
+window.addEventListener("drop", async (e) => {
+  e.preventDefault();
+  document.body.classList.remove("dragover");
+  if (e.dataTransfer?.files?.length) await openFiles(e.dataTransfer.files);
+});
+window.addEventListener("beforeunload", (e) => { if (editedCells.size) e.preventDefault(); });
+</script>
